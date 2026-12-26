@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Cosmos XR · Observatorio inmersivo</title>
+<style>
+  :root{--bg:#03040a;--panel:rgba(14,18,34,.72);--line:rgba(160,180,255,.16);--txt:#eef1ff;--mute:#98a2c4;--acc:#8fb4ff;--warm:#ffc27a}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  canvas{display:block;touch-action:none;cursor:grab}
+  canvas:active{cursor:grabbing}
+  .glass{background:var(--panel);border:1px solid var(--line);border-radius:18px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 18px 50px rgba(0,0,0,.45)}
+  #panel{position:fixed;left:18px;top:18px;width:264px;padding:16px;z-index:5;transition:opacity .25s,transform .25s}
+  #panel.hidden{opacity:0;transform:translateY(-8px);pointer-events:none}
+  .brand{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+  .brand b{letter-spacing:.22em;font-size:12px}
+  .brand button{display:none;width:30px;height:30px;padding:0}
+  button{font:inherit;color:var(--txt);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:11px;padding:9px 12px;cursor:pointer;transition:background .15s,border-color .15s}
+  button:hover{background:rgba(143,180,255,.14)}
+  button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+  button.on{background:linear-gradient(135deg,rgba(96,132,255,.42),rgba(150,100,255,.3));border-color:rgba(160,185,255,.6)}
+  button:disabled{opacity:.45;cursor:default}
+  #scenes{display:grid;gap:6px}
+  #scenes button{text-align:left}
+  label{display:flex;justify-content:space-between;color:var(--mute);margin:14px 0 4px;font-size:12px}
+  input[type=range]{width:100%;accent-color:var(--acc);height:26px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+  #vr{width:100%;margin-top:6px;font-weight:600}
+  #vr:not(:disabled){background:linear-gradient(135deg,#4f6cff,#8a55e8);border-color:transparent}
+  #info{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,calc(100% - 28px));padding:12px 18px;text-align:center;z-index:4;pointer-events:none}
+  #info h2{font-size:15px;font-weight:600}
+  #info p{color:var(--mute);font-size:13px}
+  #start{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:radial-gradient(ellipse at center,rgba(8,10,24,.55),rgba(3,4,10,.94));transition:opacity .5s}
+  #start.hidden{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .5s,visibility 0s .5s}
+  #start h1{font-size:clamp(34px,8vw,68px);font-weight:200;letter-spacing:.28em;margin-right:-.28em}
+  #start p{color:var(--mute);max-width:440px;margin:10px 0 28px}
+  #start button{padding:13px 34px;border-radius:40px;font-size:15px}
+  #err{color:var(--warm);margin-top:18px;max-width:460px}
+  #cb{width:100%;margin-top:6px;font-weight:600;background:linear-gradient(135deg,#4f6cff,#8a55e8);border-color:transparent}
+  [hidden]{display:none!important}
+  canvas{position:relative;z-index:1}
+  #cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;background:#000}
+  #cam.mirror{transform:scaleX(-1)}
+  #ar{width:100%;margin-top:6px;font-weight:600;background:linear-gradient(135deg,#0f9d8f,#4f6cff);border-color:transparent}
+  #finger{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;z-index:20;pointer-events:none;border:3px solid #fff;box-shadow:0 0 12px rgba(0,0,0,.7);background:conic-gradient(#8fb4ff calc(var(--k,0)*1turn),transparent 0)}
+  #finger.pinch{background:#8fb4ff;transform:scale(.75)}
+  #status{margin-top:6px;font-size:13px;font-weight:600;color:var(--warm)}
+  #status.ok{color:#6ee7a8}
+  button.hover,input.hover{outline:3px solid #fff;outline-offset:2px}
+  #cbx{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:8;width:40px;height:34px;padding:0;background:rgba(0,0,0,.6)}
+  #divider{position:fixed;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#1b1f30;z-index:7;pointer-events:none}
+  #rotate{position:fixed;inset:0;z-index:9;display:none;flex-direction:column;gap:18px;align-items:center;justify-content:center;text-align:center;padding:30px;background:#03040a;font-size:17px}
+  @media (orientation:portrait){ body.cardboard #rotate{display:flex} }
+  @media (max-width:700px),(max-height:520px){
+    #panel{left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));width:auto;max-width:360px;max-height:calc(100% - 20px);overflow:auto;padding:12px}
+    #panel .brand button{display:block}
+    #panel.min{width:190px;right:auto}
+    #panel.min .body{display:none}
+    #panel.min .brand{margin:0}
+    #scenes{grid-template-columns:1fr 1fr}
+    #info p{font-size:12px}
+  }
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+</head>
+<body>
+<div id="panel" class="glass hidden">
+  <div class="brand"><b>COSMOS XR</b><button id="min" aria-label="Mostrar u ocultar controles">≡</button></div>
+  <div class="body">
+    <div id="scenes"></div>
+    <label for="light"><span>Luz</span><span id="lightVal">100 %</span></label>
+    <input id="light" type="range" min="30" max="180" value="100">
+    <div class="row"><button id="step">Step out</button><button id="exit">Salir</button></div>
+    <button id="vr" disabled>Buscando visor…</button>
+    <button id="cb" hidden>Modo Cardboard</button>
+    <button id="ar">Modo Cámara (con la mano)</button>
+  </div>
+</div>
+<video id="cam" playsinline muted autoplay hidden></video><div id="finger" hidden></div>
+<div id="divider" hidden></div><button id="cbx" hidden aria-label="Salir del modo Cardboard">✕</button>
+<div id="rotate">Gira tu teléfono a horizontal y ponlo en el visor<button id="rotx">Cancelar</button></div>
+<div id="info" class="glass" hidden><h2></h2><p></p><div id="status" hidden></div></div>
+<div id="start">
+  <h1>COSMOS</h1>
+  <p>Cuatro viajes por el universo. Arrastra para girar, usa la rueda o pellizca para acercarte. En Meta Quest, entra en VR.</p>
+  <button id="go" class="on" disabled>Cargando…</button>
+  <div id="err"></div>
+</div>
+
+<script>
+  // Aviso legible si el módulo no llega a cargar (sin conexión, CDN bloqueado, etc.)
+  setTimeout(()=>{ if(!window.__ready) document.getElementById('err').textContent='No se pudo cargar el motor 3D. Revisa tu conexión a internet y que el navegador admita WebGL 2.'; },12000);
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ───────────────────────── Base ───────────────────────── */
+const $ = s => document.querySelector(s);
+const coarse = matchMedia('(pointer:coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+renderer.xr.setFramebufferScaleFactor(0.9);
+$('#cam').after(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 0.05, 2000);
+const world = new THREE.Group();           // contiene la escena astronómica activa
+scene.add(world);
+
+// Uniformes compartidos por todos los shaders
+const U = { ar:{value:0}, time:{value:0}, light:{value:1}, halfH:{value:innerHeight} };
+
+/* ───────────────────────── Ruido ───────────────────────── */
+function rng(seed){ return () => { seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+const rand = rng(7);
+const hash = (x,y,z) => { let h = Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(z,1274126177); h=Math.imul(h^h>>>13,1103515245); return ((h^h>>>16)>>>0)/4294967296; };
+function noise(x,y,z){
+  const xi=Math.floor(x), yi=Math.floor(y), zi=Math.floor(z);
+  let xf=x-xi, yf=y-yi, zf=z-zi;
+  xf*=xf*(3-2*xf); yf*=yf*(3-2*yf); zf*=zf*(3-2*zf);
+  const l=(a,b,t)=>a+(b-a)*t, h=(i,j,k)=>hash(xi+i,yi+j,zi+k);
+  return l(l(l(h(0,0,0),h(1,0,0),xf), l(h(0,1,0),h(1,1,0),xf), yf),
+           l(l(h(0,0,1),h(1,0,1),xf), l(h(0,1,1),h(1,1,1),xf), yf), zf);
+}
+function fbm(x,y,z,o=4){ let s=0,a=.5,f=1; for(let i=0;i<o;i++){ s+=a*noise(x*f,y*f,z*f); f*=2.03; a*=.5; } return s; }
+
+const GLSL_NOISE = `
+float h31(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float vn(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
+  return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x), mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x), mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
+`;
+
+/* ───────────────────────── Texturas generadas ───────────────────────── */
+function canvasTex(w,h,draw){
+  const c=document.createElement('canvas'); c.width=w; c.height=h; draw(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=4; return t;
+}
+// Textura equirectangular sin costuras: el ruido se evalúa sobre la esfera
+function sphereTex(w,h,fn){
+  return canvasTex(w,h,(g)=>{
+    const img=g.createImageData(w,h), d=img.data;
+    for(let y=0;y<h;y++){
+      const lat=(y/(h-1))*Math.PI, sl=Math.sin(lat), cl=Math.cos(lat);
+      for(let x=0;x<w;x++){
+        const lon=x/w*Math.PI*2, c=fn(sl*Math.cos(lon), cl, sl*Math.sin(lon)), i=(y*w+x)*4;
+        d[i]=c[0]; d[i+1]=c[1]; d[i+2]=c[2]; d[i+3]=c[3]??255;
+      }
+    }
+    g.putImageData(img,0,0);
+  });
+}
+const mixC=(a,b,t)=>{ t=Math.max(0,Math.min(1,t)); return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]; };
+function ramp(stops,t){
+  for(let i=1;i<stops.length;i++) if(t<=stops[i][0]) return mixC(stops[i-1][1],stops[i][1],(t-stops[i-1][0])/(stops[i][0]-stops[i-1][0]));
+  return stops.at(-1)[1];
+}
+
+const glowTex = canvasTex(128,128,(g)=>{
+  const r=g.createRadialGradient(64,64,0,64,64,64);
+  r.addColorStop(0,'rgba(255,255,255,1)'); r.addColorStop(.18,'rgba(255,255,255,.55)');
+  r.addColorStop(.45,'rgba(255,255,255,.14)'); r.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=r; g.fillRect(0,0,128,128);
+});
+function cloudTex(seed){
+  return canvasTex(192,192,(g,w,h)=>{
+    const img=g.createImageData(w,h);
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+      const u=x/w*2-1, v=y/h*2-1, fall=Math.max(0,1-Math.sqrt(u*u+v*v));
+      const n=fbm(u*3+seed, v*3, seed*1.7, 5);
+      const i=(y*w+x)*4;
+      img.data[i]=img.data[i+1]=img.data[i+2]=255;
+      img.data[i+3]=255*Math.min(1,Math.pow(fall,1.3)*Math.max(0,n-.3)*3.2);
+    }
+    g.putImageData(img,0,0);
+  });
+}
+const clouds=[1,2,3,4].map(cloudTex);
+
+const glows=[];  // sprites cuyo brillo responde al deslizador de luz
+function sprite(map,color,size,opacity=1,additive=true){
+  const m=new THREE.SpriteMaterial({ map, color, opacity, transparent:true, depthWrite:false, blending:additive?THREE.AdditiveBlending:THREE.NormalBlending });
+  const s=new THREE.Sprite(m); s.scale.set(size,size,1);
+  m.userData.base=opacity; glows.push(m); return s;
+}
+
+/* ───────────────────────── Puntos (estrellas, gas) ───────────────────────── */
+// Tamaño en unidades del mundo: se ve igual en pantalla y en visor, a cualquier escala
+const POINT_SIZE = `
+  float s = length(modelMatrix[0].xyz);
+  float px = aSize*s*projectionMatrix[1][1]*uHalf/max(-mv.z,.001);
+  gl_PointSize = clamp(px,1.0,uMax);
+`;
+const DOT_FRAG = `
+  varying vec3 vC; varying float vA; uniform float uLight;
+  void main(){ float d=length(gl_PointCoord-.5)*2.; float a=smoothstep(1.,0.,d); a*=a;
+    gl_FragColor=vec4(vC*(.45+.55*uLight), a*vA); }
+`;
+function pointsMat(vertex, extra={}, max=48, blending=THREE.AdditiveBlending){
+  return new THREE.ShaderMaterial({
+    uniforms:{ uTime:U.time, uLight:U.light, uHalf:U.halfH, uMax:{value:max}, ...extra },
+    vertexShader:`uniform float uTime,uHalf,uMax; attribute float aSize; varying vec3 vC; varying float vA; ${vertex}`,
+    fragmentShader:DOT_FRAG, transparent:true, depthWrite:false, blending
+  });
+}
+function geo(attrs){
+  const g=new THREE.BufferGeometry();
+  for(const [k,[arr,n]] of Object.entries(attrs)) g.setAttribute(k,new THREE.Float32BufferAttribute(arr,n));
+  return g;
+}
+function starCloud(n, place, twinkle=true){
+  const pos=[], col=[], size=[];
+  const tints=[[1,1,1],[.72,.82,1],[1,.9,.75],[1,.78,.62]];
+  for(let i=0;i<n;i++){
+    const [p,s]=place(i); pos.push(...p); size.push(s); col.push(...tints[(rand()*rand()*4)|0]);
+  }
+  const m=pointsMat(`attribute vec3 color; void main(){
+      vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; ${POINT_SIZE}
+      vC=color; vA=${twinkle?'.8+.2*sin(uTime*1.3+position.x*7.+position.y*3.)':'1.'}; }`, {}, 14);
+  const pts=new THREE.Points(geo({position:[pos,3], color:[col,3], aSize:[size,1]}), m);
+  pts.frustumCulled=false; return pts;
+}
+const dirRand=()=>{ const z=rand()*2-1, a=rand()*6.2832, r=Math.sqrt(1-z*z); return [r*Math.cos(a), z, r*Math.sin(a)]; };
+
+/* ───────────────────────── Cielo de fondo ───────────────────────── */
+// Banda galáctica tenue. La misma textura se usa para la lente del agujero negro.
+const skyTex = sphereTex(768,384,(x,y,z)=>{
+  const band=Math.exp(-Math.pow((y*.9+x*.42)/.23,2));
+  const n=fbm(x*3+5,y*3,z*3,5), dust=fbm(x*7,y*7+9,z*7,4), neb=Math.max(0,fbm(x*1.6,y*1.6,z*1.6+4,5)-.52);
+  const m=band*Math.max(0,n-.25)*1.5*(1-Math.max(0,dust-.45)*2.2);
+  return [ 3+52*Math.max(0,m)+neb*55, 4+44*Math.max(0,m)+neb*14, 10+62*Math.max(0,m)+neb*80 ];
+});
+skyTex.colorSpace=THREE.NoColorSpace; skyTex.wrapS=THREE.RepeatWrapping;
+const SKY_GLSL = `
+uniform sampler2D uSky;
+vec3 skyCol(vec3 d){ return texture2D(uSky, vec2(atan(d.z,d.x)/6.2831853+.5, 1.-acos(clamp(d.y,-1.,1.))/3.1415927)).rgb; }
+`;
+const sky=new THREE.Mesh(new THREE.SphereGeometry(900,32,20), new THREE.ShaderMaterial({
+  uniforms:{uSky:{value:skyTex}, uLight:U.light}, side:THREE.BackSide, depthWrite:false,
+  vertexShader:`varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader:`uniform float uLight; varying vec3 vD; ${SKY_GLSL} void main(){ gl_FragColor=vec4(skyCol(normalize(vD))*(.5+.5*uLight),1.); }`
+}));
+sky.renderOrder=-2; sky.frustumCulled=false; scene.add(sky);
+const stars = starCloud(coarse?3500:5000, ()=>{ const d=dirRand(); const r=420+rand()*300; return [[d[0]*r,d[1]*r,d[2]*r], 1.4+Math.pow(rand(),6)*5]; });
+scene.add(stars);
+
+/* ═════════════════════ Escena 1: Sistema solar ═════════════════════ */
+function buildSolar(){
+  const g=new THREE.Group(), anim=[];
+  const sphere=(r,seg=48)=>new THREE.SphereGeometry(r,seg,seg*2/3);
+
+  const sun=new THREE.Mesh(sphere(3.2,64), new THREE.ShaderMaterial({
+    uniforms:{uTime:U.time,uLight:U.light},
+    vertexShader:`varying vec3 vP,vN,vV; void main(){ vP=position; vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=-mv.xyz; gl_Position=projectionMatrix*mv; }`,
+    fragmentShader:`uniform float uTime,uLight; varying vec3 vP,vN,vV; ${GLSL_NOISE}
+      void main(){ float t=uTime*.12;
+        float n=vn(vP*1.3+t)*.55+vn(vP*3.4-t*1.7)*.3+vn(vP*9.+t*2.)*.15;
+        vec3 c=mix(vec3(.82,.22,.02),vec3(1.,.66,.12),smoothstep(.28,.6,n)); c=mix(c,vec3(1.,.96,.7),smoothstep(.55,.82,n));
+        float f=max(dot(normalize(vN),normalize(vV)),0.); c*=.62+.5*pow(f,.5); c+=vec3(1.,.35,.05)*pow(1.-f,3.);
+        gl_FragColor=vec4(c*(.55+.45*uLight),1.); }`
+  }));
+  g.add(sun, sprite(glowTex,0xffa23c,17,.9), sprite(glowTex,0xff6a1f,32,.38));
+
+  const sunLight=new THREE.PointLight(0xfff1dd,2.8,0,0), amb=new THREE.AmbientLight(0x6a7cb8,.32);
+  g.add(sunLight,amb); g.userData.lights=[[sunLight,2.8],[amb,.32]];
+
+  const rocky=(a,b,c,scale,seed)=>sphereTex(256,128,(x,y,z)=>ramp([[0,a],[.5,b],[1,c]], (fbm(x*scale+seed,y*scale,z*scale,5)-.22)*1.8));
+  const banded=(cols,warp,seed,spot)=>sphereTex(384,192,(x,y,z)=>{
+    const w=fbm(x*3+seed,y*9,z*3,4), t=(y+(w-.5)*warp)*cols.length*1.15+40+seed;
+    let c=mixC(cols[Math.floor(t)%cols.length], cols[(Math.floor(t)+1)%cols.length], t%1);
+    if(spot){ const d=Math.hypot((x-.93)*2.2,(y+.3)*5,z*2.2); if(d<.5) c=mixC([176,82,56],c,d*2); }
+    return c;
+  });
+  const earth=sphereTex(512,256,(x,y,z)=>{
+    const h=fbm(x*2.1+3,y*2.1,z*2.1,6);
+    if(Math.abs(y)>.9-(h-.5)*.2) return [232,240,248];
+    if(h<.5) return mixC([8,30,82],[30,96,156],(h-.3)*5);
+    return ramp([[0,[60,110,60]],[.35,[96,128,62]],[.65,[170,142,92]],[1,[120,100,80]]], (h-.5)*7+(fbm(x*8,y*8,z*8,3)-.5));
+  });
+  const cloudsE=sphereTex(384,192,(x,y,z)=>[255,255,255, Math.max(0,fbm(x*3,y*6+11,z*3,5)-.48)*700]);
+
+  const data=[ // nombre, radio orbital, tamaño, textura, velocidad, inclinación axial
+    ['Mercurio',5.6,.34,rocky([80,74,70],[140,130,122],[196,188,176],4,1),.48,.02],
+    ['Venus',7.6,.62,rocky([168,112,52],[220,170,96],[246,218,160],2,2),.35,.05],
+    ['Tierra',10.2,.68,earth,.3,.41],
+    ['Marte',12.8,.48,rocky([96,40,24],[178,82,44],[220,140,90],3,4),.24,.44],
+    ['Júpiter',19,1.8,banded([[214,190,160],[168,124,92],[234,220,198],[190,150,116]],.22,3,true),.13,.05],
+    ['Saturno',24.5,1.5,banded([[222,198,150],[196,166,120],[238,222,180]],.08,1),.097,.47],
+    ['Urano',29.5,1.0,banded([[150,212,220],[166,224,228],[140,200,214]],.04,2),.068,1.71],
+    ['Neptuno',34,.98,banded([[54,92,200],[78,124,224],[46,76,176]],.12,5),.054,.49],
+  ];
+  data.forEach(([name,R,size,tex,speed,tilt],i)=>{
+    const orbit=new THREE.Group(); g.add(orbit);
+    const pts=[]; for(let k=0;k<256;k++){ const a=k/256*Math.PI*2; pts.push(new THREE.Vector3(Math.cos(a)*R,0,Math.sin(a)*R)); }
+    orbit.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({color:0x6f86c8,transparent:true,opacity:.22})));
+    const holder=new THREE.Group(); orbit.add(holder);
+    const axis=new THREE.Group(); axis.rotation.z=tilt; holder.add(axis);
+    const mesh=new THREE.Mesh(sphere(size,40), new THREE.MeshStandardMaterial({map:tex,roughness:.92,metalness:0}));
+    axis.add(mesh);
+    const label=canvasTex(256,64,(c)=>{ c.font='500 30px system-ui,sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.shadowColor='#000'; c.shadowBlur=8; c.fillStyle='#dfe6ff'; c.fillText(name,128,32); });
+    const lb=new THREE.Sprite(new THREE.SpriteMaterial({map:label,transparent:true,depthWrite:false})); lb.scale.set(4,1,1); lb.position.y=size+.85; holder.add(lb);
+
+    if(name==='Tierra'){
+      const atm=new THREE.Mesh(sphere(size*1.025,40), new THREE.MeshStandardMaterial({map:cloudsE,transparent:true,depthWrite:false}));
+      axis.add(atm); anim.push(t=>atm.rotation.y=t*.34);
+      holder.add(sprite(glowTex,0x4f9dff,size*3.4,.35));
+      const moon=new THREE.Mesh(sphere(.18,20), new THREE.MeshStandardMaterial({map:rocky([90,90,92],[150,150,150],[205,205,200],5,9),roughness:1}));
+      holder.add(moon); anim.push(t=>moon.position.set(Math.cos(t*.9)*1.35, Math.sin(t*.9)*.15, Math.sin(t*.9)*1.35));
+    }
+    if(name==='Saturno'){
+      const ring=new THREE.RingGeometry(size*1.3,size*2.35,128,1), p=ring.attributes.position, uv=ring.attributes.uv;
+      for(let k=0;k<p.count;k++) uv.setXY(k,(Math.hypot(p.getX(k),p.getY(k))-size*1.3)/(size*1.05),.5);
+      const rt=canvasTex(512,4,(c)=>{ for(let x=0;x<512;x++){ const n=fbm(x*.06,2,3,4), gap=(x>325&&x<352)?.08:1;
+        c.fillStyle=`rgba(${200+n*55},${178+n*55},${140+n*55},${Math.min(1,(n*1.5-.15))*gap*Math.min(1,x/70,(512-x)/20)})`; c.fillRect(x,0,1,4); } });
+      const rm=new THREE.Mesh(ring,new THREE.MeshBasicMaterial({map:rt,side:THREE.DoubleSide,transparent:true,depthWrite:false}));
+      rm.rotation.x=-Math.PI/2; axis.add(rm);
+    }
+    const a0=i*2.4+1;
+    anim.push(t=>{ const a=a0+t*speed*.45; holder.position.set(Math.cos(a)*R,0,-Math.sin(a)*R); mesh.rotation.y=t*.4; });
+  });
+
+  // Cinturón de asteroides (una sola llamada de dibujo)
+  const n=coarse?1600:2600, belt=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0), new THREE.MeshStandardMaterial({color:0xa59584,roughness:1,flatShading:true}), n);
+  const o=new THREE.Object3D(), c=new THREE.Color();
+  for(let i=0;i<n;i++){
+    const a=rand()*6.2832, r=15.8+(rand()+rand()-1)*1.5, s=.025+Math.pow(rand(),5)*.17;
+    o.position.set(Math.cos(a)*r,(rand()+rand()-1)*.5,Math.sin(a)*r); o.rotation.set(rand()*6,rand()*6,rand()*6); o.scale.set(s,s*(.6+rand()*.6),s); o.updateMatrix();
+    belt.setMatrixAt(i,o.matrix); belt.setColorAt(i,c.setScalar(.55+rand()*.65));
+  }
+  g.add(belt); anim.push(t=>belt.rotation.y=t*.035);
+  g.userData.update=t=>anim.forEach(f=>f(t));
+  return g;
+}
+
+/* ═════════════════════ Escena 2: Agujero negro ═════════════════════ */
+function buildBlackHole(){
+  const g=new THREE.Group(), R=18;
+  const size=256, data=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++){
+    // ruido repetible para los filamentos del disco
+    const a=x/size*6.2832, v=fbm(Math.cos(a)*2.6+9, Math.sin(a)*2.6, y/size*22, 5);
+    data.set([v*255,v*255,v*255,255],(y*size+x)*4);
+  }
+  const ntex=new THREE.DataTexture(data,size,size); ntex.wrapS=ntex.wrapT=THREE.RepeatWrapping; ntex.magFilter=ntex.minFilter=THREE.LinearFilter; ntex.needsUpdate=true;
+
+  const mat=new THREE.ShaderMaterial({
+    uniforms:{uAR:U.ar,uTime:U.time,uLight:U.light,uSky:{value:skyTex},uNoise:{value:ntex},uSteps:{value:coarse?90:160},uStep:{value:coarse?.15:.1}},
+    side:THREE.BackSide, transparent:true, depthWrite:false,
+    vertexShader:`varying vec3 vP,vCam; void main(){ vP=position;
+      vCam=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader:`
+      uniform float uTime,uLight,uStep,uAR; uniform int uSteps; uniform sampler2D uNoise;
+      uniform mat4 modelMatrix; varying vec3 vP,vCam; ${SKY_GLSL} ${GLSL_NOISE}
+      const float R=${R.toFixed(1)}, IN=2.6, OUT=10.5;
+      vec3 bgStars(vec3 d){
+        vec3 p=d*70., i=floor(p); float h=h31(i);
+        float s=step(.965,h)*smoothstep(.34,.02,length(fract(p)-.5));
+        return mix(vec3(.7,.8,1.),vec3(1.,.85,.65),h31(i+7.))*s*1.3;
+      }
+      // disco de acreción: color por temperatura, rotación kepleriana y efecto Doppler
+      vec4 disk(vec3 p, vec3 dir){
+        float r=length(p.xz);
+        if(r<IN||r>OUT) return vec4(0.);
+        float k=(r-IN)/(OUT-IN);
+        float a=atan(p.z,p.x)/6.2831853;
+        float w=uTime*.55*pow(IN/r,1.5);
+        float n=texture2D(uNoise,vec2(a+w*.35+r*.045, r*.085)).r*.65+texture2D(uNoise,vec2(a*2.+w*.7, r*.21+.3)).r*.35;
+        float dens=smoothstep(0.,.07,k)*pow(1.-k,1.4)*smoothstep(.2,.78,n)*1.9;
+        vec3 col=mix(vec3(1.,.93,.82),vec3(1.,.52,.13),smoothstep(0.,.34,k));
+        col=mix(col,vec3(.55,.12,.03),smoothstep(.34,1.,k));
+        vec3 vel=normalize(vec3(-p.z,0.,p.x));
+        float beta=.42*sqrt(IN/r);
+        float dop=pow(1./(1.+beta*dot(vel,dir)),2.6);
+        col=mix(col,col*vec3(.8,.92,1.25),clamp(dop-1.,0.,1.));
+        return vec4(col*dop*(1.5-k*.5), clamp(dens,0.,1.));
+      }
+      void main(){
+        vec3 ro=vCam, rd=normalize(vP-vCam);
+        float b=dot(ro,rd), c=dot(ro,ro)-R*R;
+        if(c>0.) ro+=rd*(-b-sqrt(max(b*b-c,0.)));
+        float impact=length(cross(ro,rd));
+        vec3 p=ro, v=rd;
+        vec3 L=cross(p,v); float h2=dot(L,L);
+        vec3 col=vec3(0.); float alpha=0.; bool captured=false;
+        for(int i=0;i<300;i++){
+          if(i>=uSteps) break;
+          float r2=dot(p,p), r=sqrt(r2);
+          if(r<1.){ captured=true; break; }
+          if(r>R+.1 && dot(p,v)>0.) break;
+          float dt=clamp(uStep*r,.06,2.2);
+          v+=-1.5*h2*p/(r2*r2*r)*dt;      // curvatura de la luz
+          vec3 np=p+v*dt;
+          if(p.y*np.y<0.){                 // cruce con el plano del disco
+            vec3 hit=mix(p,np,p.y/(p.y-np.y));
+            vec4 d=disk(hit,normalize(v));
+            col+=(1.-alpha)*d.rgb*d.a; alpha+=(1.-alpha)*d.a;
+            if(alpha>.98) break;
+          }
+          p=np;
+          if(i==uSteps-1 && r<3.) captured=true;
+        }
+        col*=.35+.65*uLight;
+        float edge=1.-smoothstep(R*.55,R*.97,impact);
+        if(!captured && uAR<.5){
+          vec3 wd=normalize(mat3(modelMatrix)*v);
+          col+=(1.-alpha)*(skyCol(wd)*(.5+.5*uLight)+bgStars(normalize(v)));
+        }
+        // anillo de fotones
+        col+=(1.-alpha)*vec3(1.,.72,.42)*exp(-pow((impact-2.68)*5.,2.))*.5*uLight*(captured?0.:1.);
+        if(uAR>.5){ float a=captured?1.:clamp(max(alpha,max(col.r,max(col.g,col.b))),0.,1.); gl_FragColor=vec4(col/max(a,.001),a); }
+        else gl_FragColor=vec4(col, max(edge,alpha));
+      }`
+  });
+  const bh=new THREE.Mesh(new THREE.SphereGeometry(R,48,32), mat);
+  bh.renderOrder=1; g.add(bh);
+  g.userData.material=mat;
+  g.userData.update=()=>{};
+  return g;
+}
+
+/* ═════════════════════ Escena 3: Pilares ═════════════════════ */
+function buildPillars(){
+  const g=new THREE.Group();
+  const rockMat=new THREE.ShaderMaterial({
+    uniforms:{uTime:U.time,uLight:U.light},
+    vertexShader:`attribute float aH; varying vec3 vP,vN,vW,vV; varying float vH; void main(){ vP=position; vH=aH;
+      vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vV=cameraPosition-w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader:`uniform float uLight; varying vec3 vP,vN,vV; varying float vH; ${GLSL_NOISE}
+      void main(){
+        float n=vn(vP*1.1)*.55+vn(vP*3.1)*.3+vn(vP*8.)*.15;
+        vec3 N=normalize(vN), V=normalize(vV), L=normalize(vec3(.45,.85,.25));
+        vec3 c=mix(vec3(.045,.022,.02),vec3(.33,.17,.085),smoothstep(.3,.75,n));
+        c=mix(c,vec3(.55,.33,.16),smoothstep(.62,.85,n)*vH);
+        float diff=max(dot(N,L)+ (n-.5)*.9,0.);
+        c*=.45+1.05*diff;
+        float rim=pow(1.-abs(dot(N,V)),2.2);
+        c+=mix(vec3(.55,.22,.1),vec3(.55,.85,.82),vH)*rim*(.3+.9*max(dot(N,L)+.35,0.))*(.45+n);
+        c+=vec3(1.,.74,.45)*smoothstep(.7,1.,vH)*pow(diff,2.)*.55;
+        gl_FragColor=vec4(c*uLight,1.);
+      }`
+  });
+  const wp=[], ws=[], wn=[], wc=[];
+  // Cada pilar es un tubo a lo largo de una curva, deformado con ruido
+  function column(points,radii,seed,segU=110,segV=56){
+    const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+    const frames=curve.computeFrenetFrames(segU,false), pos=[], h=[], idx=[], P=new THREE.Vector3(), N=new THREE.Vector3();
+    for(let i=0;i<=segU;i++){
+      const u=i/segU; curve.getPointAt(u,P);
+      const k=u*(radii.length-1), j=Math.min(radii.length-2,k|0), base=radii[j]+(radii[j+1]-radii[j])*(k-j);
+      const tip=Math.sqrt(Math.min(1,(1-u)*9+.02));
+      for(let v=0;v<=segV;v++){
+        const a=v/segV*Math.PI*2;
+        N.set(0,0,0).addScaledVector(frames.normals[i],Math.cos(a)).addScaledVector(frames.binormals[i],Math.sin(a));
+        const x=P.x+N.x*base, y=P.y+N.y*base, z=P.z+N.z*base;
+        const d=(fbm(x*.55+seed,y*.55,z*.55,4)-.47)*2.3 + (fbm(x*1.7,y*1.7+seed,z*1.7,3)-.45)*.9;
+        const r=base*tip*Math.max(.22,1+d*.95);
+        const px=P.x+N.x*r, py=P.y+N.y*r, pz=P.z+N.z*r;
+        pos.push(px,py,pz); h.push(u);
+        if(rand()<.34){ const off=.1+rand()*rand()*.9;
+          wp.push(px+N.x*off, py+N.y*off+rand()*.35*u, pz+N.z*off); ws.push(.12+rand()*.5);
+          wn.push(rand()); wc.push(...(u>.72?[.6,.82,.78]:[.62,.34,.17])); }
+      }
+    }
+    for(let i=0;i<segU;i++) for(let v=0;v<segV;v++){ const a=i*(segV+1)+v, b=a+segV+1; idx.push(a,a+1,b, b,a+1,b+1); }
+    const geom=geo({position:[pos,3],aH:[h,1]}); geom.setIndex(idx); geom.computeVertexNormals();
+    g.add(new THREE.Mesh(geom,rockMat));
+  }
+  column([[-7,-13,0],[-6.2,-6,.8],[-7,0,0],[-5.6,6,.4],[-4.6,10.5,0]], [3.4,2.3,1.7,1.45,.95], 1);
+  column([[-5.8,4,.3],[-3.9,6.4,.9],[-3.5,8.2,1]], [1,.55,.4], 8, 50, 32);
+  column([[0,-13,-1],[.9,-7,-.4],[-.1,-2,0],[1.1,2,.5],[1.4,5.6,.2]], [3,1.9,1.55,1.3,.85], 4);
+  column([[6.4,-13,1],[5.6,-8,1.5],[6.6,-4,1.2],[6,0,1]], [2.6,1.5,1.2,.7], 12, 80, 44);
+  column([[-11,-13,-2],[-3,-10.5,0],[2,-12,0],[10,-13,0]], [2.6,3.1,2.6,2], 20, 90, 48);
+
+  const wisps=new THREE.Points(geo({position:[wp,3],aSize:[ws,1],aRnd:[wn,1],color:[wc,3]}), pointsMat(`attribute float aRnd; attribute vec3 color; void main(){
+      vec3 p=position; float f=fract(uTime*.045+aRnd);
+      p+=vec3(sin(uTime*.2+aRnd*30.)*.15, f*.9, cos(uTime*.17+aRnd*20.)*.15);
+      vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; ${POINT_SIZE}
+      vC=color; vA=sin(f*3.14159)*.3; }`, {}, 24));
+  g.add(wisps);
+
+  // Nebulosa de fondo
+  const hues=[0x1d6f78,0x2b9a96,0x1a3f7a,0x5a3a7e,0x9a6a3a,0x2c7f66];
+  const veil=[];
+  for(let i=0;i<34;i++){
+    const s=sprite(clouds[i%4], hues[i%hues.length], 16+rand()*20, .3+rand()*.25);
+    const x=(rand()-.5)*36, y=(rand()-.45)*28;
+    s.position.set(x,y,-8-rand()*14); s.material.rotation=rand()*6.28; veil.push(s); g.add(s);
+  }
+  const halo=sprite(clouds[1],0xbfeee4,17,.34); halo.position.set(-1,7,-6); g.add(halo);
+
+  // Estrellas jóvenes con picos de difracción
+  const spike=canvasTex(128,128,(c)=>{
+    c.translate(64,64);
+    for(let i=0;i<3;i++){ const gr=c.createLinearGradient(-64,0,64,0); gr.addColorStop(0,'rgba(255,255,255,0)'); gr.addColorStop(.5,'rgba(255,255,255,.95)'); gr.addColorStop(1,'rgba(255,255,255,0)');
+      c.fillStyle=gr; c.fillRect(-64,-.8,128,1.6); c.rotate(Math.PI/3); }
+    const r=c.createRadialGradient(0,0,0,0,0,18); r.addColorStop(0,'#fff'); r.addColorStop(1,'rgba(255,255,255,0)'); c.fillStyle=r; c.beginPath(); c.arc(0,0,18,0,7); c.fill();
+  });
+  [[-11,9,-4,3.6,0xcfe0ff],[9,11,-7,4.6,0xffffff],[11,2,-2,2.4,0xffd8a8],[4,8,2,1.5,0xffc9a0],[-1.5,-3,3.4,1.2,0xffe2c0],[-10,-1,3,1.8,0xbcd4ff],[8,-7,4,1.3,0xffffff]]
+    .forEach(([x,y,z,s,c])=>{ const sp=sprite(spike,c,s); sp.position.set(x,y,z); g.add(sp); });
+  g.add(starCloud(700,()=>[[(rand()-.5)*44,(rand()-.5)*34,(rand()-.6)*30],.08+Math.pow(rand(),5)*.3]));
+
+  g.position.y=1.6;
+  g.userData.update=t=>veil.forEach((s,i)=>s.material.rotation+= (i%2?1:-1)*.00012);
+  return g;
+}
+
+/* ═════════════════════ Escena 4: Recién nacida ═════════════════════ */
+function buildBirth(){
+  const g=new THREE.Group(), tilt=new THREE.Group(); tilt.rotation.set(.12,0,-.22); g.add(tilt);
+  const flow=(n,vertex,max,blending)=>{
+    const seed=[], size=[], pos=new Float32Array(n*3);
+    for(let i=0;i<n;i++){ seed.push(rand(),rand(),rand(),rand()); size.push(.07+Math.pow(rand(),3)*.3); }
+    const p=new THREE.Points(geo({position:[pos,3],aSeed:[seed,4],aSize:[size,1]}), pointsMat(`attribute vec4 aSeed; ${vertex}`,{},max,blending));
+    p.frustumCulled=false; tilt.add(p); return p;
+  };
+  const N=coarse?14000:24000;
+  // Gas que cae en espiral desde la nube hacia el disco
+  flow(N,`void main(){
+    float life=fract(aSeed.x+uTime*(.012+.01*aSeed.w));
+    float r=mix(15.,1.1,pow(life,.85));
+    float arm=floor(aSeed.y*3.)*2.0944+(aSeed.z-.5)*1.5;
+    float a=arm+11./sqrt(r)+uTime*.07;
+    float thick=(aSeed.w-.5)*(aSeed.y*.6+.4)*r*r*.055;
+    vec3 p=vec3(cos(a)*r, thick+sin(a*2.+aSeed.z*6.)*r*.04, sin(a)*r);
+    vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; ${POINT_SIZE}
+    float heat=smoothstep(10.,1.5,r);
+    vC=mix(mix(vec3(.25,.22,.62),vec3(.85,.27,.3),smoothstep(0.,.55,heat)), vec3(1.,.82,.45), smoothstep(.55,1.,heat));
+    vA=smoothstep(0.,.08,life)*smoothstep(1.,.92,life)*(.2+.38*heat);
+  }`,26);
+  // Chorros bipolares
+  flow(coarse?2600:4500,`void main(){
+    float life=fract(aSeed.x+uTime*(.11+.05*aSeed.w));
+    float dir=aSeed.y<.5?-1.:1.;
+    float y=dir*(.9+life*15.);
+    float w=.08+life*life*1.5*aSeed.z;
+    float a=aSeed.w*6.2832+life*9.-uTime*.8;
+    vec4 mv=modelViewMatrix*vec4(cos(a)*w,y,sin(a)*w,1.); gl_Position=projectionMatrix*mv; ${POINT_SIZE}
+    float knot=.6+.4*sin(life*26.-uTime*3.);
+    vC=mix(vec3(.85,.95,1.),vec3(.35,.55,1.),life); vA=(1.-life)*.6*knot;
+  }`,22);
+  // Envoltura difusa
+  const env=[];
+  for(let i=0;i<30;i++){
+    const d=dirRand(), r=5+rand()*9;
+    const s=sprite(clouds[i%4],[0x5a2f8a,0x8a3458,0x27477f,0x8c4a2a][i%4], 7+rand()*9, .2+rand()*.14);
+    s.position.set(d[0]*r, d[1]*r*.55, d[2]*r); s.material.rotation=rand()*6.28; env.push(s); g.add(s);
+  }
+  const core=new THREE.Mesh(new THREE.SphereGeometry(.75,40,24), new THREE.MeshBasicMaterial({color:0xfff3d6}));
+  const g1=sprite(glowTex,0xffd28a,5,1), g2=sprite(glowTex,0xff7a3d,13,.55), g3=sprite(glowTex,0x9a5cff,26,.2);
+  tilt.add(core,g1,g2,g3);
+  g.add(starCloud(400,()=>{ const d=dirRand(), r=14+rand()*16; return [[d[0]*r,d[1]*r,d[2]*r],.1+rand()*.12]; }));
+  g.userData.update=t=>{
+    const p=1+Math.sin(t*2.1)*.06+Math.sin(t*5.3)*.025;
+    g1.scale.setScalar(5*p); g2.scale.setScalar(13*(2-p)); core.scale.setScalar(p);
+    env.forEach((s,i)=>s.material.rotation+=(i%2?1:-1)*.0002);
+    g.rotation.y=t*.025;
+  };
+  return g;
+}
+
+/* ───────────────────────── Gestor de escenas ───────────────────────── */
+const SCENES=[
+  { id:'solar', name:'Sistema solar', build:buildSolar, fit:36, dist:66, pitch:.5, yaw:.35, vrSize:1.9,
+    text:'El Sol, ocho planetas y el cinturón de asteroides. Tamaños y distancias no están a escala.' },
+  { id:'hole', name:'Agujero negro', build:buildBlackHole, fit:13, dist:27, pitch:.13, yaw:0, vrSize:2.4,
+    text:'La gravedad curva la luz: el lado lejano del disco aparece por encima y por debajo de la sombra.' },
+  { id:'pillars', name:'Pilares', build:buildPillars, fit:15, dist:36, pitch:.03, yaw:0, vrSize:2.0,
+    text:'Columnas de gas y polvo frío, erosionadas por la radiación de estrellas jóvenes. Recreación artística.' },
+  { id:'birth', name:'Recién nacida', build:buildBirth, fit:15, dist:35, pitch:.36, yaw:0, vrSize:2.0,
+    text:'Una nube colapsa en espiral, enciende una protoestrella y expulsa chorros por sus polos.' },
+];
+const cache={};
+let current=0, group=null, appear=0, stepped=false;
+const view={ yaw:0, pitch:.4, dist:50, tYaw:0, tPitch:.4, tDist:50 };   // cámara de pantalla
+const vr={ yaw:0, pitch:0, zoom:1, step:1 };                                // transformaciones en visor
+
+const portraitK=()=>Math.max(1, Math.pow(1.25/camera.aspect,.8));
+function setScene(i){
+  current=i; const S=SCENES[i];
+  if(group) world.remove(group);
+  group=cache[S.id] ||= S.build();
+  world.add(group); appear=0; stepped=false;
+  view.tYaw=view.yaw=S.yaw; view.tPitch=view.pitch=S.pitch;
+  view.tDist=S.dist*portraitK(); view.dist=view.tDist*1.35;
+  vr.yaw=S.yaw; vr.pitch=S.pitch*.7; vr.zoom=1; vr.step=1;
+  applyLight();
+  $('#info h2').textContent=S.name; $('#info p').textContent=S.text;
+  document.querySelectorAll('#scenes button').forEach((b,k)=>{ b.classList.toggle('on',k===i); b.setAttribute('aria-pressed',k===i); });
+  $('#step').classList.remove('on'); $('#step').textContent='Step out';
+  drawPanel();
+}
+function applyLight(){
+  const v=U.light.value;
+  for(const m of glows) m.opacity=Math.min(1,m.userData.base*v);
+  group?.userData.lights?.forEach(([l,base])=>l.intensity=base*v);
+}
+function setLight(v){
+  U.light.value=Math.max(.3,Math.min(1.8,v));
+  const pct=Math.round(U.light.value*100);
+  $('#light').value=pct; $('#lightVal').textContent=pct+' %'; applyLight(); drawPanel();
+}
+function toggleStep(){
+  stepped=!stepped; const S=SCENES[current];
+  view.tDist=S.dist*portraitK()*(stepped?2.1:1); vr.step=stepped?.45:1;
+  $('#step').classList.toggle('on',stepped); $('#step').textContent=stepped?'Volver':'Step out';
+  drawPanel();
+}
+function exit(){
+  const s=renderer.xr.getSession();
+  if(s){ s.end(); return; }
+  if(cardboard){ stopCardboard(); return; }
+  if(ar.on){ stopAR(); return; }
+  if(document.fullscreenElement) document.exitFullscreen();
+  $('#start').classList.remove('hidden'); $('#panel').classList.add('hidden'); $('#info').hidden=true; $('#go').textContent='Volver a explorar'; $('#go').focus();
+}
+
+SCENES.forEach((S,i)=>{ const b=document.createElement('button'); b.textContent=S.name; b.onclick=()=>setScene(i); $('#scenes').append(b); });
+$('#light').oninput=e=>setLight(e.target.value/100);
+$('#step').onclick=toggleStep;
+$('#exit').onclick=exit;
+$('#min').onclick=()=>$('#panel').classList.toggle('min');
+$('#go').onclick=()=>{ $('#start').classList.add('hidden'); $('#panel').classList.remove('hidden'); $('#info').hidden=false; };
+
+/* ───────────────────────── Mouse y táctil ───────────────────────── */
+const pointers=new Map(); let pinch=0;
+const el=renderer.domElement;
+const zoomBy=f=>{ const S=SCENES[current]; view.tDist=THREE.MathUtils.clamp(view.tDist*f, S.fit*.8, S.dist*4.5*portraitK()); };
+el.addEventListener('pointerdown',e=>{ el.setPointerCapture(e.pointerId); pointers.set(e.pointerId,[e.clientX,e.clientY]); pinch=0; });
+el.addEventListener('pointermove',e=>{
+  const p=pointers.get(e.pointerId); if(!p) return;
+  const dx=e.clientX-p[0], dy=e.clientY-p[1]; p[0]=e.clientX; p[1]=e.clientY;
+  if(pointers.size===1){ view.tYaw-=dx*.006; view.tPitch=THREE.MathUtils.clamp(view.tPitch+dy*.005,-1.45,1.45); }
+  else if(pointers.size===2){
+    const [a,b]=[...pointers.values()], d=Math.hypot(a[0]-b[0],a[1]-b[1]);
+    if(pinch) zoomBy(pinch/d); pinch=d;
+  }
+});
+['pointerup','pointercancel','lostpointercapture'].forEach(n=>el.addEventListener(n,e=>{ pointers.delete(e.pointerId); pinch=0; }));
+el.addEventListener('wheel',e=>{ e.preventDefault(); zoomBy(Math.exp(e.deltaY*.0012)); },{passive:false});
+
+/* ───────────────────────── Panel en VR ───────────────────────── */
+const PW=640, PH=760;
+const pcv=document.createElement('canvas'); pcv.width=PW; pcv.height=PH;
+const pg=pcv.getContext('2d');
+const ptex=new THREE.CanvasTexture(pcv); ptex.colorSpace=THREE.SRGBColorSpace; ptex.anisotropy=8;
+const panel=new THREE.Mesh(new THREE.PlaneGeometry(.52,.52*PH/PW), new THREE.MeshBasicMaterial({map:ptex,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide}));
+panel.renderOrder=20; panel.visible=false; scene.add(panel);
+const SLIDER={x:44,y:506,w:552,h:64};
+const BUTTONS=[
+  ...SCENES.map((S,i)=>({x:44,y:104+i*86,w:552,h:74,label:()=>S.name,on:()=>current===i,act:()=>setScene(i)})),
+  {x:44,y:596,w:268,h:74,label:()=>stepped?'Volver':'Step out',on:()=>stepped,act:toggleStep},
+  {x:328,y:596,w:268,h:74,label:()=>'Salir',on:()=>false,act:exit},
+];
+let hover=-1;
+function drawPanel(){
+  const box=(x,y,w,h,r,fill,stroke)=>{ pg.beginPath(); pg.roundRect(x,y,w,h,r); pg.fillStyle=fill; pg.fill(); if(stroke){ pg.strokeStyle=stroke; pg.lineWidth=2; pg.stroke(); } };
+  pg.clearRect(0,0,PW,PH);
+  box(4,4,PW-8,PH-8,40,'rgba(12,16,32,.92)','rgba(160,180,255,.28)');
+  pg.textBaseline='middle'; pg.textAlign='left'; pg.fillStyle='#eef1ff'; pg.font='700 30px system-ui,sans-serif'; pg.fillText('C O S M O S   X R',46,58);
+  pg.textAlign='center';
+  BUTTONS.forEach((b,i)=>{
+    box(b.x,b.y,b.w,b.h,20, b.on()?'#4456b8': hover===i?'#2b3666':'#1a2140', hover===i?'#b8ccff':'rgba(160,180,255,.2)');
+    pg.fillStyle='#eef1ff'; pg.font='500 31px system-ui,sans-serif'; pg.fillText(b.label(), b.x+b.w/2, b.y+b.h/2+2);
+  });
+  const k=(U.light.value-.3)/1.5;
+  pg.fillStyle='#98a2c4'; pg.font='400 25px system-ui,sans-serif';
+  pg.textAlign='left'; pg.fillText('Luz',46,480); pg.textAlign='right'; pg.fillText(Math.round(U.light.value*100)+' %',594,480);
+  box(56,532,528,12,6,'#252d52'); box(56,532,Math.max(12,528*k),12,6,'#8fb4ff');
+  pg.beginPath(); pg.arc(56+528*k,538,hover===99?25:21,0,7); pg.fillStyle='#fff'; pg.fill();
+  pg.textAlign='center'; pg.fillStyle='#98a2c4'; pg.font='400 22px system-ui,sans-serif';
+  pg.fillText(cardboard?'Mira un botón para elegirlo':'Gatillo: elegir  ·  Grip: girar la escena',320,704);
+  pg.fillText(cardboard?'Toca la pantalla: centrar la vista':'Stick: girar y zoom  ·  B / Y: traer panel',320,734);
+  ptex.needsUpdate=true;
+}
+
+/* ───────────────────────── Controles VR ───────────────────────── */
+const ray=new THREE.Raycaster(), tmpM=new THREE.Matrix4();
+const cursor=new THREE.Mesh(new THREE.SphereGeometry(.006,12,8), new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false,transparent:true}));
+cursor.renderOrder=21; cursor.visible=false; scene.add(cursor);
+const controllers=[0,1].map(i=>{
+  const c=renderer.xr.getController(i); scene.add(c);
+  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-1)]), new THREE.LineBasicMaterial({color:0x8fb4ff,transparent:true,opacity:.7}));
+  line.scale.z=1.5; c.add(line);
+  const tip=new THREE.Mesh(new THREE.SphereGeometry(.012,12,8), new THREE.MeshBasicMaterial({color:0x8fb4ff})); c.add(tip);
+  const s={ c, line, src:null, uv:null, sliding:false, grip:null, bPrev:false };
+  c.addEventListener('connected',e=>s.src=e.data);
+  c.addEventListener('disconnected',()=>{ s.src=null; s.grip=null; s.sliding=false; });
+  c.addEventListener('selectstart',()=>{
+    pick(s); if(!s.uv) return;
+    const x=s.uv.x*PW, y=(1-s.uv.y)*PH, inside=r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;
+    if(inside(SLIDER)) { s.sliding=true; return; }
+    const b=BUTTONS.find(inside);
+    if(b){ s.src?.gamepad?.hapticActuators?.[0]?.pulse(.5,30); b.act(); }
+  });
+  c.addEventListener('selectend',()=>s.sliding=false);
+  c.addEventListener('squeezestart',()=>s.grip=c.position.clone());
+  c.addEventListener('squeezeend',()=>s.grip=null);
+  return s;
+});
+function pick(s){
+  s.c.updateMatrixWorld(); tmpM.identity().extractRotation(s.c.matrixWorld);
+  ray.ray.origin.setFromMatrixPosition(s.c.matrixWorld);
+  ray.ray.direction.set(0,0,-1).applyMatrix4(tmpM);
+  const hit=panel.visible?ray.intersectObject(panel)[0]:null;
+  s.uv=hit?.uv||null; return hit;
+}
+let needPlace=false;
+const anchor=new THREE.Vector3(), forward=new THREE.Vector3(), head=new THREE.Vector3();
+function placeInFront(panelOnly){
+  const cam=cardboard?camera:renderer.xr.getCamera();
+  head.setFromMatrixPosition(cam.matrixWorld);
+  forward.set(0,0,-1).transformDirection(cam.matrixWorld); forward.y=0; forward.normalize();
+  const right=new THREE.Vector3(-forward.z,0,forward.x);
+  if(!panelOnly){ anchor.copy(head).addScaledVector(forward,3.4); anchor.y=Math.max(.9,head.y-.15); vr.facing=Math.atan2(-forward.x,-forward.z); }
+  panel.position.copy(head).addScaledVector(forward,1.0).addScaledVector(right,-.48); panel.position.y=Math.max(.6,head.y-.28);
+  panel.lookAt(head.x,head.y-.1,head.z);
+}
+function updateVR(dt){
+  if(needPlace){ placeInFront(false); needPlace=false; }
+  let h=-1, shown=false;
+  for(const s of controllers){
+    const hit=pick(s);
+    s.line.scale.z=hit?hit.distance:1.5;
+    if(hit){
+      cursor.position.copy(hit.point); shown=true;
+      const x=hit.uv.x*PW, y=(1-hit.uv.y)*PH;
+      const i=BUTTONS.findIndex(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h);
+      if(i>=0) h=i; else if(y>=SLIDER.y&&y<=SLIDER.y+SLIDER.h) h=99;
+      if(s.sliding){ const v=.3+THREE.MathUtils.clamp((x-56)/528,0,1)*1.5; if(Math.abs(v-U.light.value)>.008) setLight(v); h=99; }
+    }
+    const gp=s.src?.gamepad;
+    if(gp){
+      const ax=gp.axes[2]??0, ay=gp.axes[3]??0;
+      if(Math.abs(ax)>.15) vr.yaw+=ax*dt*1.4;
+      if(Math.abs(ay)>.15) vr.zoom=THREE.MathUtils.clamp(vr.zoom*Math.exp(-ay*dt*1.1),.3,3.5);
+      const b=!!gp.buttons[5]?.pressed; if(b&&!s.bPrev) placeInFront(true); s.bPrev=b;
+    }
+    if(s.grip){
+      vr.yaw+=(s.c.position.x-s.grip.x)*3.5; vr.pitch=THREE.MathUtils.clamp(vr.pitch-(s.c.position.y-s.grip.y)*3,-1.3,1.3);
+      s.grip.copy(s.c.position);
+    }
+  }
+  cursor.visible=shown;
+  if(h!==hover){ hover=h; drawPanel(); }
+}
+
+/* ───────────────────────── Sesión VR ───────────────────────── */
+const vrBtn=$('#vr');
+let vrOK=false;
+(async()=>{
+  try{ vrOK=!!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'); }catch{}
+  vrBtn.disabled=!vrOK;
+  vrBtn.textContent=vrOK?'Entrar en VR':(window.isSecureContext?'VR no disponible aquí':'VR requiere HTTPS');
+})();
+vrBtn.onclick=async()=>{
+  try{
+    const session=await navigator.xr.requestSession('immersive-vr',{ optionalFeatures:['local-floor','hand-tracking'] });
+    await renderer.xr.setSession(session);
+    renderer.xr.setFoveation(1);
+  }catch(e){ vrBtn.textContent='No se pudo entrar en VR'; console.warn(e); }
+};
+renderer.xr.addEventListener('sessionstart',()=>{
+  needPlace=false; setTimeout(()=>needPlace=true,250);   // esperar la primera pose de la cabeza
+  panel.visible=true; drawPanel();
+  const m=cache.hole?.userData.material; if(m) setQuality(m,true);
+});
+renderer.xr.addEventListener('sessionend',()=>{
+  leaveImmersive();
+});
+function leaveImmersive(){
+  panel.visible=false; cursor.visible=false; hover=-1;
+  world.position.set(0,0,0); world.rotation.set(0,0,0); world.scale.setScalar(1);
+  const m=cache.hole?.userData.material; if(m) setQuality(m,false);
+  camera.position.set(0,0,0); resize(); drawPanel();
+}
+// Coloca la escena delante del usuario (visor o Cardboard)
+function placeWorld(ease){
+  const S=SCENES[current], sc=S.vrSize/S.fit*vr.zoom*vr.step;
+  world.scale.setScalar(world.scale.x+(sc-world.scale.x)*ease);
+  world.position.copy(anchor);
+  world.rotation.set(vr.pitch,(vr.facing||0)+vr.yaw,0,'YXZ');
+  if(group.userData.material) setQuality(group.userData.material,true);
+}
+
+/* ───────────────────────── Modo Cardboard (teléfono en visor) ───────────────────────── */
+let cardboard=false;
+const stereo=new THREE.StereoCamera(); stereo.aspect=.5; stereo.eyeSep=.064;
+const gyro={ data:null, drag:{yaw:0,pitch:0}, t:0, placed:false, lock:null };
+const gaze={ id:-1, time:0, done:false };
+const reticle=new THREE.Mesh(new THREE.RingGeometry(.006,.009,32), new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false,transparent:true}));
+reticle.renderOrder=22; reticle.visible=false; scene.add(reticle);
+const onOrient=e=>{ if(e.alpha!==null && e.beta!==null) gyro.data=e; };
+const qFix=new THREE.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2), qScreen=new THREE.Quaternion(), eul=new THREE.Euler(), zAxis=new THREE.Vector3(0,0,1);
+const DEG=Math.PI/180;
+
+async function startCardboard(){
+  // iOS exige pedir permiso del giroscopio directamente desde el toque
+  try{ if(window.DeviceOrientationEvent?.requestPermission) await DeviceOrientationEvent.requestPermission(); }catch{}
+  try{ await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.('landscape'); }catch{}
+  try{ gyro.lock=await navigator.wakeLock?.request('screen'); }catch{}
+  addEventListener('deviceorientation',onOrient);
+  cardboard=true; gyro.data=null; gyro.t=0; gyro.placed=false; gyro.drag={yaw:0,pitch:0}; gaze.id=-1;
+  document.body.classList.add('cardboard');
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.25)); resize();
+  $('#panel').classList.add('hidden'); $('#info').hidden=true; $('#cbx').hidden=false; $('#divider').hidden=false;
+  drawPanel();
+}
+function stopCardboard(){
+  cardboard=false; removeEventListener('deviceorientation',onOrient);
+  gyro.lock?.release().catch(()=>{});
+  try{ screen.orientation?.unlock?.(); if(document.fullscreenElement) document.exitFullscreen(); }catch{}
+  document.body.classList.remove('cardboard');
+  renderer.setScissorTest(false); renderer.setViewport(0,0,innerWidth,innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse?1.5:2));
+  camera.fov=50; reticle.visible=false; leaveImmersive();
+  $('#panel').classList.remove('hidden'); $('#info').hidden=false; $('#cbx').hidden=true; $('#divider').hidden=true;
+}
+$('#cb').onclick=startCardboard;
+$('#cbx').onclick=$('#rotx').onclick=stopCardboard;
+$('#cb').hidden=!coarse;
+
+function renderCardboard(dt,ease){
+  if(innerHeight>innerWidth) return;                    // esperando que se gire el teléfono
+  gyro.t+=dt;
+  camera.position.set(0,1.6,0);
+  if(gyro.data){
+    const d=gyro.data, angle=screen.orientation?.angle ?? window.orientation ?? 0;
+    camera.quaternion.setFromEuler(eul.set(d.beta*DEG, d.alpha*DEG, -d.gamma*DEG, 'YXZ'));
+    camera.quaternion.multiply(qFix).multiply(qScreen.setFromAxisAngle(zAxis,-angle*DEG));
+  } else camera.quaternion.setFromEuler(eul.set(gyro.drag.pitch, gyro.drag.yaw, 0, 'YXZ'));   // sin giroscopio: arrastrar
+  camera.fov=75; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  if(!gyro.placed && (gyro.data || gyro.t>1)){ placeInFront(false); gyro.placed=true; panel.visible=true; drawPanel(); }
+  placeWorld(ease); updateGaze(dt);
+  sky.position.copy(camera.position); stars.position.copy(camera.position);
+  stereo.update(camera);
+  U.halfH.value=renderer.domElement.height/2;
+  const w=innerWidth/2, h=innerHeight;
+  renderer.setScissorTest(true);
+  [stereo.cameraL,stereo.cameraR].forEach((c,i)=>{ renderer.setViewport(i*w,0,w,h); renderer.setScissor(i*w,0,w,h); renderer.render(scene,c); });
+}
+const inside=(r,x,y)=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;
+function updateGaze(dt){
+  camera.getWorldDirection(ray.ray.direction); ray.ray.origin.copy(camera.position);
+  panel.updateMatrixWorld();
+  const hit=panel.visible?ray.intersectObject(panel)[0]:null;
+  const x=hit?hit.uv.x*PW:0, y=hit?(1-hit.uv.y)*PH:0;
+  let id=-1;
+  if(hit){ id=BUTTONS.findIndex(r=>inside(r,x,y)); if(id<0 && inside(SLIDER,x,y)) id=99; }
+  if(id!==gaze.id){ gaze.id=id; gaze.time=0; gaze.done=false; hover=id; drawPanel(); }
+  else if(id>=0) gaze.time+=dt;
+  if(id===99 && gaze.time>.5){ const v=.3+THREE.MathUtils.clamp((x-56)/528,0,1)*1.5; if(Math.abs(v-U.light.value)>.02) setLight(v); }
+  else if(id>=0 && id!==99 && !gaze.done && gaze.time>1.4){ gaze.done=true; BUTTONS[id].act(); if(!cardboard) return; }
+  // mira central que se llena mientras eliges
+  const dist=hit?hit.distance*.98:1.2, k=id>=0&&id!==99&&!gaze.done?Math.min(1,gaze.time/1.4):0;
+  reticle.visible=true; reticle.quaternion.copy(camera.quaternion);
+  reticle.position.copy(camera.position).addScaledVector(ray.ray.direction,dist);
+  reticle.scale.setScalar(dist*(1+k*1.8)); reticle.material.color.setHSL(.6,1,1-k*.35);
+}
+let press=null;
+el.addEventListener('pointerdown',e=>press={x:e.clientX,y:e.clientY,moved:0});
+el.addEventListener('pointermove',e=>{
+  if(!cardboard||!press) return;
+  const dx=e.clientX-press.x, dy=e.clientY-press.y; press.x=e.clientX; press.y=e.clientY; press.moved+=Math.abs(dx)+Math.abs(dy);
+  gyro.drag.yaw+=dx*.005; gyro.drag.pitch=THREE.MathUtils.clamp(gyro.drag.pitch+dy*.005,-1.4,1.4);
+});
+el.addEventListener('pointerup',()=>{
+  if(cardboard && press && press.moved<10){
+    if(gaze.id>=0 && gaze.id!==99){ gaze.done=true; BUTTONS[gaze.id].act(); }
+    else placeInFront(false);
+  }
+  press=null;
+});
+function setQuality(m,inVR){ const low=inVR||coarse; m.uniforms.uSteps.value=low?80:160; m.uniforms.uStep.value=low?.17:.1; }
+
+/* ───────────────────────── Modo Cámara: la escena sobre el mundo real, se elige con la mano ───────────────────────── */
+const VISION='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODELS=['https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+  'https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/resolve/main/hand_landmarker.task'];
+const ar={ on:false, facing:'environment', stream:null, hands:null, loading:null, last:-1, seen:0,
+  x:0, y:0, has:false, pinch:false, target:null, time:0, done:false, drag:null };
+const cam=$('#cam'), finger=$('#finger');
+const say=t=>$('#info p').textContent=t;
+const HELP='Apunta con el índice: deja el dedo sobre un botón o pellizca. Pellizca fuera del panel para girar.';
+
+async function loadHands(){
+  const { FilesetResolver, HandLandmarker }=await import(VISION+'/vision_bundle.mjs');
+  const files=await FilesetResolver.forVisionTasks(VISION+'/wasm');
+  let error;
+  for(const delegate of ['CPU','GPU']) for(const modelAssetPath of MODELS){
+    try{ return await HandLandmarker.createFromOptions(files,{ baseOptions:{modelAssetPath,delegate}, runningMode:'VIDEO', numHands:1,
+      minHandDetectionConfidence:.3, minHandPresenceConfidence:.3, minTrackingConfidence:.3 }); }
+    catch(e){ error=e; }
+  }
+  throw error;
+}
+async function openCamera(){
+  ar.stream?.getTracks().forEach(t=>t.stop());
+  ar.stream=await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:ar.facing, width:{ideal:1280}, height:{ideal:720} } });
+  cam.srcObject=ar.stream; cam.classList.toggle('mirror',ar.facing==='user'); await cam.play();
+}
+async function startAR(){
+  if(ar.on){ ar.facing=ar.facing==='user'?'environment':'user'; try{ await openCamera(); }catch{ say('No se pudo cambiar de cámara.'); } return; }
+  if(!navigator.mediaDevices?.getUserMedia){ say('La cámara necesita abrir esta página desde un enlace HTTPS.'); return; }
+  try{ await openCamera(); }
+  catch(e){ ar.stream=null; say(e.name==='NotAllowedError'?'No diste permiso de cámara. Actívalo en el navegador y vuelve a intentar.':'No se pudo abrir la cámara en este dispositivo.'); return; }
+  ar.on=true; ar.last=-1; ar.has=false;
+  cam.hidden=false; sky.visible=stars.visible=false; U.ar.value=1;
+  $('#vr').hidden=$('#cb').hidden=true; $('#ar').textContent='Cambiar cámara'; $('#exit').textContent='Salir de cámara';
+  frameAR();
+  if(!ar.hands){
+    status('Cargando el detector de manos…');
+    try{ ar.hands=await (ar.loading ||= loadHands()); }
+    catch(e){ ar.loading=null; console.warn(e); if(ar.on) status('No se pudo cargar el detector: '+String(e.message||e).slice(0,120)); return; }
+  }
+  if(ar.on){ say(HELP); status('Detector listo'); }
+}
+function stopAR(){
+  ar.on=false; status(''); ar.stream?.getTracks().forEach(t=>t.stop()); ar.stream=null; cam.srcObject=null; cam.hidden=true;
+  clearHand(); sky.visible=stars.visible=true; U.ar.value=0; camera.clearViewOffset();
+  $('#vr').hidden=false; $('#cb').hidden=!coarse; $('#ar').textContent='Modo Cámara (con la mano)'; $('#exit').textContent='Salir';
+  $('#info p').textContent=SCENES[current].text;
+}
+// En vertical, baja un poco la escena para que el panel no la tape
+function frameAR(){ if(innerHeight>innerWidth) camera.setViewOffset(innerWidth,innerHeight,0,-innerHeight*.18,innerWidth,innerHeight); else camera.clearViewOffset(); }
+addEventListener('resize',()=>{ if(ar.on) frameAR(); });
+$('#ar').onclick=startAR;
+
+function clearHand(){ ar.target?.classList.remove('hover'); ar.target=null; ar.drag=null; ar.has=false; ar.pinch=false; finger.hidden=true; }
+function status(text,ok=false){
+  const e=$('#status'); if(e.textContent!==text) e.textContent=text;
+  e.classList.toggle('ok',ok); e.hidden=!text;
+}
+function trackHand(dt){
+  if(!ar.hands) return;
+  if(cam.readyState<2){ status('Esperando la imagen de la cámara…'); return; }
+  if(cam.currentTime!==ar.last){
+    ar.last=cam.currentTime;
+    let lm;
+    try{ lm=ar.hands.detectForVideo(cam,performance.now()).landmarks?.[0]; }
+    catch(e){ console.warn(e); status('Error al detectar: '+String(e.message||e).slice(0,120)); return; }
+    status(lm?'✋ Mano detectada':'Buscando tu mano: muéstrala completa, a unos 40 cm', !!lm);
+    if(!lm){ if(++ar.seen>6) clearHand(); return; }
+    ar.seen=0;
+    // de coordenadas del video a la pantalla (object-fit: cover y espejo)
+    const vw=cam.videoWidth, vh=cam.videoHeight, k=Math.max(innerWidth/vw,innerHeight/vh);
+    let x=lm[8].x*vw*k-(vw*k-innerWidth)/2; const y=lm[8].y*vh*k-(vh*k-innerHeight)/2;
+    if(ar.facing==='user') x=innerWidth-x;
+    const s=ar.has?.45:1; ar.x+=(x-ar.x)*s; ar.y+=(y-ar.y)*s; ar.has=true;
+    const d=(a,b)=>Math.hypot((lm[a].x-lm[b].x)*vw,(lm[a].y-lm[b].y)*vh);
+    const ratio=d(4,8)/Math.max(1,d(0,9));
+    handMove(ar.pinch ? ratio<.55 : ratio<.3);
+  }
+  if(!ar.has) return;
+  // mantener el dedo sobre un botón también lo elige
+  const t=ar.target;
+  if(t && t.tagName==='BUTTON' && !ar.done){ ar.time+=dt; if(ar.time>1.2){ ar.done=true; t.click(); } }
+  finger.style.setProperty('--k', t?.tagName==='BUTTON' && !ar.done ? Math.min(1,ar.time/1.2) : 0);
+}
+function handMove(pinch){
+  const began=pinch&&!ar.pinch; ar.pinch=pinch;
+  finger.hidden=false; finger.classList.toggle('pinch',pinch);
+  finger.style.left=ar.x+'px'; finger.style.top=ar.y+'px';
+  if(!pinch) ar.drag=null;
+  // mientras se arrastra, el objetivo no cambia
+  if(ar.drag){
+    if(ar.drag.slider) slide(ar.drag.slider);
+    else { view.tYaw-=(ar.x-ar.drag.x)*.008; view.tPitch=THREE.MathUtils.clamp(view.tPitch+(ar.y-ar.drag.y)*.006,-1.45,1.45); ar.drag.x=ar.x; ar.drag.y=ar.y; }
+    return;
+  }
+  const under=document.elementFromPoint(THREE.MathUtils.clamp(ar.x,0,innerWidth-1),THREE.MathUtils.clamp(ar.y,0,innerHeight-1));
+  const t=under?.closest('button:not(:disabled),input[type=range]')||null;
+  if(t!==ar.target){ ar.target?.classList.remove('hover'); t?.classList.add('hover'); ar.target=t; ar.time=0; ar.done=false; }
+  if(began){
+    if(t?.tagName==='BUTTON'){ ar.done=true; t.click(); }
+    else if(t){ ar.drag={slider:t}; slide(t); }
+    else if(!under?.closest('#panel')) ar.drag={x:ar.x,y:ar.y};
+  }
+}
+function slide(input){
+  const r=input.getBoundingClientRect();
+  setLight(.3+THREE.MathUtils.clamp((ar.x-r.left)/r.width,0,1)*1.5);
+}
+
+/* ───────────────────────── Bucle ───────────────────────── */
+function resize(){
+  if(renderer.xr.isPresenting) return;
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight);
+}
+addEventListener('resize',()=>{ const k=portraitK(); resize(); if(!cardboard) zoomBy(portraitK()/k); });
+
+const clock=new THREE.Clock(); let time=0;
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frame(){
+  const dt=Math.min(clock.getDelta(),.05); time+=dt*(still?.35:1); U.time.value=time;
+  const S=SCENES[current], ease=1-Math.exp(-dt*7);
+  appear=Math.min(1,appear+dt*1.3); const a=1-Math.pow(1-appear,3);
+  group.userData.update(time);
+  group.scale.setScalar(.82+.18*a);
+  if(renderer.xr.isPresenting){
+    updateVR(dt);
+    placeWorld(ease);
+    const vp=renderer.xr.getCamera().cameras[0]?.viewport; if(vp?.w) U.halfH.value=vp.w/2;
+    sky.position.setFromMatrixPosition(renderer.xr.getCamera().matrixWorld); stars.position.copy(sky.position);
+  } else if(cardboard){
+    renderCardboard(dt,ease); return;
+  } else {
+    if(!pointers.size && !still && current!==1 && current!==2) view.tYaw+=dt*.025;
+    else if(!pointers.size && !still) view.tYaw=view.tYaw+Math.cos(time*.12)*dt*.012;   // vaivén suave
+    if(ar.on) trackHand(dt);
+    view.yaw+=(view.tYaw-view.yaw)*ease; view.pitch+=(view.tPitch-view.pitch)*ease; view.dist+=(view.tDist-view.dist)*ease*.6;
+    camera.position.set(Math.sin(view.yaw)*Math.cos(view.pitch), Math.sin(view.pitch), Math.cos(view.yaw)*Math.cos(view.pitch)).multiplyScalar(view.dist);
+    camera.lookAt(0,0,0);
+    U.halfH.value=renderer.domElement.height/2;
+    sky.position.copy(camera.position); stars.position.set(0,0,0);
+  }
+  renderer.render(scene,camera);
+}
+
+setScene(0);
+renderer.setAnimationLoop(frame);
+window.__ready=true;
+$('#err').textContent='';
+$('#go').disabled=false; $('#go').textContent='Explorar';
+window.__cosmos={ ar, camera, gyro, setScene, toggleStep, setLight, panel, renderer, view, vr, world, BUTTONS };
+</script>
+</body>
+</html>
